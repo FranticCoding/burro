@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 tests/test_core.py && python3 tests/test_adblock.py
       - run: |
-          sudo apt-get update -q && sudo apt-get install -yq flatpak
+          sudo apt-get update -q && sudo apt-get install -yq flatpak librsvg2-common
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.gnome.Platform//51
           packaging/flatpak/build.sh
@@ -33,6 +33,7 @@ jobs:
           Start-Process python -ArgumentList "tests/testsite.py" -WindowStyle Hidden
           Start-Sleep 2
           $test = Start-Process dist/Burro.exe -ArgumentList "--selftest","http://127.0.0.1:8777","$pwd\test-output" -PassThru
+          $null = $test.Handle # without this PowerShell loses the exit code
           if (-not $test.WaitForExit(150000)) { $test.Kill(); Write-Host "timed out" }
           Get-Content test-output/result.txt
           $normal = Start-Process dist/Burro.exe -ArgumentList "example.com" -PassThru
