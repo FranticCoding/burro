@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.franticcoding.Burro</id>
+  <name>Burro</name>
+  <summary>A small web browser with ad blocking</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <developer id="io.github.franticcoding"><name>FranticCoding</name></developer>
+  <description><p>Burro is a small tabbed web browser with bookmarks, history, private windows and built-in ad and tracker blocking.</p></description>
+  <launchable type="desktop-id">io.github.franticcoding.Burro.desktop</launchable>
+  <url type="homepage">https://github.com/FranticCoding/burro</url>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="1.0.0" date="2026-12-24"/></releases>
+</component>

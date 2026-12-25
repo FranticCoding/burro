@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Burro
+GenericName=Web Browser
+Comment=Browse the web
+Exec=burro %U
+Icon=io.github.franticcoding.Burro
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true
+StartupWMClass=io.github.franticcoding.Burro

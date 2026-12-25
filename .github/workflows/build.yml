@@ -1,0 +1,96 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_core.py && python3 tests/test_adblock.py
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq flatpak
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.gnome.Platform//51
+          packaging/flatpak/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/Burro.flatpak, if-no-files-found: error }
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet run --project windows/tests -c Release
+      - run: dotnet publish windows/Burro.csproj -c Release -o dist
+      - name: Test the finished app
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          Start-Process python -ArgumentList "tests/testsite.py" -WindowStyle Hidden
+          Start-Sleep 2
+          $test = Start-Process dist/Burro.exe -ArgumentList "--selftest","http://127.0.0.1:8777","$pwd\test-output" -PassThru
+          if (-not $test.WaitForExit(150000)) { $test.Kill(); Write-Host "timed out" }
+          Get-Content test-output/result.txt
+          $normal = Start-Process dist/Burro.exe -ArgumentList "example.com" -PassThru
+          Start-Sleep 12
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          $image.Save("$pwd\test-output\desktop.png")
+          if ($normal.HasExited) { throw "Burro closed by itself" }
+          $normal.Kill()
+          if ($test.ExitCode -ne 0) { throw "self-test failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-test, path: test-output }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/Burro.exe, if-no-files-found: error }
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: macos/build.sh
+      - name: Ad-block rules match the Linux version
+        run: |
+          mkdir lists rules
+          for n in easylist easyprivacy; do curl -sSf -o lists/$n.txt https://easylist.to/easylist/$n.txt; done
+          time build/root/Applications/Burro.app/Contents/MacOS/Burro --convert lists rules
+          python3 tests/compare_rules.py lists rules
+      - name: Install the package and test the app
+        timeout-minutes: 5
+        run: |
+          sudo installer -pkg dist/Burro.pkg -target /
+          python3 tests/testsite.py & sleep 2
+          code=0
+          perl -e 'alarm 150; exec @ARGV' /Applications/Burro.app/Contents/MacOS/Burro --selftest http://127.0.0.1:8777 "$PWD/test-output" || code=$?
+          mkdir -p test-output
+          open -a Burro https://example.com; sleep 12
+          screencapture -x test-output/desktop.png || true
+          pgrep -x Burro || { echo "Burro closed by itself"; exit 1; }
+          pkill -x Burro
+          lipo -archs /Applications/Burro.app/Contents/MacOS/Burro
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: macos-test, path: test-output }
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/Burro.pkg, if-no-files-found: error }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - run: |
+          mkdir out && mv files/linux/* files/windows/* files/macos/* out/ && cd out && sha256sum * | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Burro ${GITHUB_REF_NAME#v}" \
+            --notes "Downloads for Windows, macOS and Linux. The Windows and Mac files are not signed with a paid developer certificate, so those systems show a warning the first time." *
+        env: { GH_TOKEN: "${{ github.token }}" }
